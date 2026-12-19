@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Алиса (отладка)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; 
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container { max-width: 600px; margin: 0 auto; }
+        h1 { text-align: center; color: white; margin-bottom: 20px; font-size: 28px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .chat-box { 
+            background: rgba(255,255,255,0.1); 
+            backdrop-filter: blur(10px);
+            border-radius: 15px; 
+            padding: 20px; 
+            margin-bottom: 20px; 
+            min-height: 400px;
+            max-height: 60vh;
+            overflow-y: auto;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .message { 
+            margin: 12px 0; 
+            padding: 12px 16px; 
+            border-radius: 12px; 
+            word-wrap: break-word;
+            animation: slideIn 0.3s ease;
+            white-space: pre-wrap;
+            font-size: 14px;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .user { 
+            background: rgba(0,123,255,0.8); 
+            text-align: right;
+            margin-left: 40px;
+        }
+        .bot { 
+            background: rgba(255,255,255,0.15);
+            margin-right: 40px;
+        }
+        .debug {
+            background: rgba(255,165,0,0.3);
+            border: 1px solid orange;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .progress-container { 
+            background: rgba(0,0,0,0.3);
+            border-radius: 8px; 
+            margin: 10px 0; 
+            overflow: hidden; 
+        }
+        .progress-bar { 
+            height: 24px; 
+            background: linear-gradient(90deg, #00d4ff, #00ff88); 
+            width: 0%; 
+            transition: width 0.3s; 
+            text-align: center; 
+            line-height: 24px; 
+            color: black; 
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .input-area {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        input { 
+            flex: 1;
+            padding: 15px; 
+            font-size: 16px; 
+            border: 2px solid rgba(255,255,255,0.3); 
+            border-radius: 12px; 
+            background: rgba(255,255,255,0.1);
+            color: white;
+            backdrop-filter: blur(10px);
+        }
+        input::placeholder { color: rgba(255,255,255,0.6); }
+        button { 
+            padding: 15px 25px; 
+            font-size: 16px; 
+            background: rgba(255,255,255,0.2);
+            color: white; 
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 12px; 
+            cursor: pointer; 
+            font-weight: bold;
+            backdrop-filter: blur(10px);
+            transition: all 0.2s;
+        }
+        button:active { transform: scale(0.95); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .download-btn { 
+            background: rgba(0,255,136,0.3);
+            border-color: #00ff88;
+            margin-top: 10px;
+            width: 100%;
+        }
+        .hint { 
+            font-size: 13px; 
+            color: rgba(255,255,255,0.7);
+            text-align: center;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 3D Алиса (отладка)</h1>
+        
+        <div class="chat-box" id="chatBox">
+            <div class="message bot">Привет! Это отладочная версия. Я покажу, что именно отвечает ИИ. Напиши запрос, например: "куб 20" или "шестеренка"</div>
+        </div>
+        
+        <div class="input-area">
+            <input type="text" id="userInput" placeholder="Например: куб 20" onkeypress="if(event.key==='Enter')sendMessage()">
+            <button id="sendBtn" onclick="sendMessage()">➤</button>
+        </div>
+        
+        <div class="hint">🔍 Режим отладки — показывает сырой ответ от ИИ</div>
+    </div>
+
+    <script>
+        function sendMessage() {
+            const input = document.getElementById('userInput');
+            const text = input.value.trim().toLowerCase();
+            if (!text) return;
+            addMessage(text, 'user');
+            input.value = '';
+            document.getElementById('sendBtn').disabled = true;
+            setTimeout(() => processCommand(text), 300);
+        }
+
+        function addMessage(text, type) {
+            const chatBox = document.getElementById('chatBox');
+            const msg = document.createElement('div');
+            msg.className = 'message ' + type;
+            msg.textContent = text;
+            chatBox.appendChild(msg);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function addDebug(text) {
+            const chatBox = document.getElementById('chatBox');
+            const msg = document.createElement('div');
+            msg.className = 'message debug';
+            msg.textContent = '🔍 ОТВЕТ ИИ:\n' + text;
+            chatBox.appendChild(msg);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function addProgress() {
+            const chatBox = document.getElementById('chatBox');
+            const progressDiv = document.createElement('div');
+            progressDiv.className = 'message bot';
+            progressDiv.id = 'progressDiv';
+            progressDiv.innerHTML = `
+                <div>Создаю модель...</div>
+                <div class="progress-container">
+                    <div class="progress-bar" id="progressBar">0%</div>
+                </div>
+            `;
+            chatBox.appendChild(progressDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function updateProgress(percent, text) {
+            const bar = document.getElementById('progressBar');
+            if (bar) { bar.style.width = percent + '%'; bar.textContent = percent + '%'; }
+            if (text) {
+                const progressDiv = document.getElementById('progressDiv');
+                if (progressDiv) progressDiv.firstChild.textContent = text;
+            }
+        }
+
+        function extractNumbers(text) {
+            const nums = text.match(/\d+(\.\d+)?/g);
+            return nums ? nums.map(Number) : [];
+        }
+
+        function tryLocalParse(text) {
+            const nums = extractNumbers(text);
+            
+            if (text.includes('куб') || text.includes('cube') || text.includes('квадрат')) {
+                const size = nums[0] || 10;
+                return { geometry: new THREE.BoxGeometry(size, size, size), name: `куб_${size}` };
+            }
+            
+            if (text.includes('сфер') || text.includes('шар') || text.includes('sphere') || text.includes('ball')) {
+                const r = nums[0] || 10;
+                return { geometry: new THREE.SphereGeometry(r, 32, 32), name: `сфера_${r}` };
+            }
+            
+            if (text.includes('цилиндр') || text.includes('cylinder') || text.includes('труба') || text.includes('вал')) {
+                const r = nums[0] || 10;
+                const h = nums[1] || (nums[0] ? nums[0] * 2 : 20);
+                return { geometry: new THREE.CylinderGeometry(r, r, h, 32), name: `цилиндр_${r}_${h}` };
+            }
+            
+            if (text.includes('конус') || text.includes('cone')) {
+                const r = nums[0] || 10;
+                const h = nums[1] || (nums[0] ? nums[0] * 2 : 20);
+                return { geometry: new THREE.ConeGeometry(r, h, 32), name: `конус_${r}_${h}` };
+            }
+            
+            if (text.includes('пирамид')) {
+                const r = nums[0] || 10;
+                const h = nums[1] || (nums[0] ? nums[0] * 2 : 20);
+                return { geometry: new THREE.ConeGeometry(r, h, 4), name: `пирамида_${r}_${h}` };
+            }
+            
+            if (text.includes('тор') || text.includes('torus') || text.includes('бублик') || text.includes('кольц')) {
+                const R = nums[0] || 10;
+                const r = nums[1] || (nums[0] ? nums[0] / 3 : 3);
+                return { geometry: new THREE.TorusGeometry(R, r, 16, 48), name: `тор_${R}_${r}` };
+            }
+            
+            return null;
+        }
+
+        async function processCommand(text) {
+            const local = tryLocalParse(text);
+            
+            if (local) {
+                addProgress();
+                updateProgress(50, 'Создаю локально...');
+                await new Promise(r => setTimeout(r, 300));
+                updateProgress(100, 'Готово!');
+                setTimeout(() => {
+                    const pDiv = document.getElementById('progressDiv');
+                    if (pDiv) pDiv.remove();
+                    createSTLFromGeometry(local.geometry, text, local.name);
+                    document.getElementById('sendBtn').disabled = false;
+                }, 400);
+                return;
+            }
+            
+            await processWithAI(text);
+        }
+
+        async function processWithAI(text) {
+            addProgress();
+            updateProgress(20, 'Отправляю в ИИ...');
+
+            const systemPrompt = `Ты инженер-конструктор 3D-моделей. Напиши ТОЛЬКО JavaScript-код для библиотеки Three.js, создающий геометрию.
+ПРАВИЛА:
+1. Верни ТОЛЬКО код, без объяснений, без markdown, без \`\`\`.
+2. Код создаёт переменную 'geometry'.
+3. Используй: BoxGeometry, SphereGeometry, CylinderGeometry, ConeGeometry, TorusGeometry.
+4. Все размеры в миллиметрах.
+5. Код должен быть готов к выполнению через eval().
+ПРИМЕР:
+Запрос: "куб 20 мм"
+Ответ: geometry = new THREE.BoxGeometry(20, 20, 20);`;
+
+            try {
+                updateProgress(50, 'ИИ думает...');
+                const response = await fetch('https://text.pollinations.ai/openai', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: 'openai',
+                        messages: [
+                            { role: 'system', content: systemPrompt },
+                            { role: 'user', content: 'Запрос: ' + text }
+                        ]
+                    })
+                });
+
+                updateProgress(70, 'Получаю ответ...');
+                const data = await response.json();
+                
+                // Показываем сырой ответ для отладки
+                addDebug(JSON.stringify(data, null, 2));
+
+                if (!response.ok) {
+                    throw new Error('HTTP ошибка: ' + response.status);
+                }
+
+                // Проверяем структуру ответа
+                if (!data.choices || !data.choices[0] || !data.choices[0].message) {
+                    throw new Error('Неправильная структура ответа. Смотри отладку выше.');
+                }
+
+                let code = data.choices[0].message.content.trim();
+                code = code.replace(/```javascript/g, '').replace(/```/g, '').trim();
+
+                updateProgress(95, 'Выполняю код...');
+                
+                let geometry;
+                try {
+                    eval(code);
+                } catch (evalError) {
+                    throw new Error('Ошибка выполнения кода: ' + evalError.message + '\nКод: ' + code);
+                }
+
+                if (!geometry || !(geometry instanceof THREE.BufferGeometry)) {
+                    throw new Error('Переменная geometry не создана. Код: ' + code);
+                }
+
+                updateProgress(100, 'Готово!');
+                setTimeout(() => {
+                    const pDiv = document.getElementById('progressDiv');
+                    if (pDiv) pDiv.remove();
+                    createSTLFromGeometry(geometry, text);
+                    document.getElementById('sendBtn').disabled = false;
+                }, 400);
+
+            } catch (error) {
+                const pDiv = document.getElementById('progressDiv');
+                if (pDiv) pDiv.remove();
+                addMessage('❌ Ошибка: ' + error.message, 'bot');
+                document.getElementById('sendBtn').disabled = false;
+            }
+        }
+
+        function createSTLFromGeometry(geometry, description, customName) {
+            const mesh = new THREE.Mesh(geometry);
+            const exporter = new THREE.STLExporter();
+            const stlString = exporter.parse(mesh);
+            const blob = new Blob([stlString], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const fileName = (customName || 'model') + '_' + Date.now() + '.stl';
+            addMessage(`✅ Модель готова!`, 'bot');
+            const chatBox = document.getElementById('chatBox');
+            const downloadDiv = document.createElement('div');
+            downloadDiv.className = 'message bot';
+            downloadDiv.innerHTML = `
+                <div><strong>Запрос:</strong> ${description}</div>
+                <button class="download-btn" onclick="downloadFile('${url}', '${fileName}')">📥 Скачать STL</button>
+            `;
+            chatBox.appendChild(downloadDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function downloadFile(url, filename) {
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
